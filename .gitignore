@@ -17,3 +17,9 @@ Desktop.ini
 *.p12
 *.pfx
 
+node_modules/
+venv/
+dist/
+node_modules/
+venv/
+dist/
