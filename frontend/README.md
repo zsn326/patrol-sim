@@ -1,5 +1,31 @@
-# Vue 3 + Vite
+# 前端说明
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+前端使用 Vue 3、Vite 和 HTML Canvas 展示巡检地图。机器人位置、朝向和状态来自后端 API，控制面板提供上下左右移动按钮。
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## 环境要求
+
+- Node.js 22 或兼容版本
+- 已启动的后端服务
+
+## 本地启动
+
+```bash
+npm ci
+npm run dev
+```
+
+浏览器访问 <http://127.0.0.1:5173>。默认请求 `http://127.0.0.1:8000/api`。
+
+如后端地址不同，可通过环境变量指定包含 `/api` 的完整前缀：
+
+```bash
+VITE_API_BASE_URL=http://127.0.0.1:9000/api npm run dev
+```
+
+## 构建
+
+```bash
+npm run build
+```
+
+生产文件输出到 `dist/`。Docker 构建时使用同源 `/api` 前缀，由 Nginx 反向代理到后端。

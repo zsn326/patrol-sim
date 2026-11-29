@@ -1,25 +1,70 @@
 # 基于 Web 的智能巡检机器人二维仿真系统
 
-本项目是 广东海洋大学阳江校区人工智能协会 培训班的结课作品。我们将机器人的巡检场景搬到浏览器中，通过二维地图展示机器人如何移动，以及它的位置、朝向和运行状态如何随操作变化。
+这是一个可在浏览器中运行的巡检机器人二维仿真项目。页面展示地图、障碍物和机器人，用户可通过方向按钮发出移动指令，并实时查看机器人位置、朝向和运行状态。
 
-## 在线演示
+## 功能
 
-可操作的在线演示部署在 `XXX`。打开演示页面后，可以查看二维地图、手动控制机器人，并观察操作后的状态变化。
-
-本项目还展示了 `XXX`。
+- 500 × 500 二维地图、边界、网格和障碍物可视化。
+- 通过 Web 页面手动控制机器人上下左右移动。
+- 后端限制机器人坐标，避免机器人移出地图边界。
+- 页面显示机器人坐标、朝向角度、方向名称和运行状态。
+- 提供地图、机器人状态和移动控制 API。
+- 包含后端自动测试、前端构建检查和 Docker Compose 部署配置。
 
 ## 技术选型
 
-- 前端使用 `XXX` 开发页面和操作界面。
-- 后端使用 `XXX` 提供 API。
-- 二维地图和机器人使用 `XXX` 绘制。
-- 仿真逻辑使用 `XXX` 实现。
-- CI 使用 `XXX` 运行自动检查。
-- Docker 部署使用 `XXX`。
+- 前端：Vue 3、Vite、HTML Canvas。
+- 后端：FastAPI、Pydantic、Uvicorn。
+- 仿真逻辑：Python 内存状态与二维坐标约束。
+- CI：GitHub Actions。
+- 部署：Docker Compose、Nginx。
+
+## 快速启动
+
+先启动后端：
+
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+再打开一个终端启动前端：
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+浏览器访问 <http://127.0.0.1:5173>。后端接口文档位于 <http://127.0.0.1:8000/docs>。
+
+也可从仓库根目录执行 `docker compose up --build`，然后访问 <http://127.0.0.1:8080>。
+
+## 检查命令
+
+```bash
+cd backend
+venv/bin/python -m unittest discover -s tests -v
+
+cd ../frontend
+npm run build
+```
 
 ## 项目文档
 
-- 了解功能范围和验收方式，见[项目需求](docs/01_项目需求.md)。
-- 查看模块职责和数据流向，见[项目架构与接口](docs/03_项目架构与接口.md)。
-- 本地启动与 Docker 部署步骤，见[运行说明](docs/04_运行与结业提交.md)。
-- 查看团队成员及各自完成的内容，见[小组分工](docs/02_小组分工.md)。
+- [项目需求](docs/01_项目需求.md)
+- [小组分工](docs/02_小组分工.md)
+- [项目架构与接口](docs/03_项目架构与接口.md)
+- [运行与结业提交](docs/04_运行与结业提交.md)
+
+## 目录结构
+
+```text
+backend/    FastAPI 服务、仿真状态和自动测试
+frontend/   Vue 页面、Canvas 地图和手动控制面板
+docs/       需求、架构、运行和结业文档
+compose.yaml
+```
