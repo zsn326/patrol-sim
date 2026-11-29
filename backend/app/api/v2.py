@@ -1,6 +1,9 @@
 from fastapi import APIRouter, HTTPException, Request
 
 from app.models import (
+    AgentPlanRequest,
+    AgentPlanResponse,
+    AnomalyRequest,
     CreateTaskRequest,
     CurrentTaskResponse,
     PathRequest,
@@ -9,6 +12,7 @@ from app.models import (
     SceneResponse,
     SceneUpdate,
     TaskSnapshot,
+    PatrolReport,
 )
 from app.services.navigation import AStarPathfinder
 from app.services.scene import (
@@ -22,6 +26,8 @@ from app.services.task_engine import (
     TaskConflict,
     TaskEngine,
 )
+from app.services.agent import AgentParseError, AgentService
+from app.services.report import ReportService
 
 
 router = APIRouter(prefix="/api/v2")
@@ -33,6 +39,14 @@ def _scene(request: Request) -> SceneService:
 
 def _tasks(request: Request) -> TaskEngine:
     return request.app.state.task_engine
+
+
+def _agent(request: Request) -> AgentService:
+    return request.app.state.agent
+
+
+def _reports(request: Request) -> ReportService:
+    return request.app.state.report_service
 
 
 @router.get("/scene", response_model=SceneResponse)
@@ -100,3 +114,47 @@ def cancel_task(request: Request) -> TaskSnapshot:
     if snapshot is None:
         raise HTTPException(status_code=404, detail="no task")
     return snapshot
+
+
+@router.post("/tasks/current/anomalies", response_model=TaskSnapshot)
+def record_anomaly(
+    command: AnomalyRequest,
+    request: Request,
+) -> TaskSnapshot:
+    snapshot = _tasks(request).record_anomaly(command.description)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="no task")
+    return snapshot
+
+
+@router.post("/tasks/current/finish", response_model=TaskSnapshot)
+def finish_task(request: Request) -> TaskSnapshot:
+    snapshot = _tasks(request).finish()
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="no task")
+    return snapshot
+
+
+@router.post("/agent/parse", response_model=AgentPlanResponse)
+def parse_agent_command(
+    command: AgentPlanRequest,
+    request: Request,
+) -> AgentPlanResponse:
+    try:
+        return _agent(request).parse_and_plan(command.prompt)
+    except AgentParseError as error:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "agent_parse_failed",
+                "reason": str(error),
+            },
+        ) from error
+
+
+@router.post("/tasks/current/report", response_model=PatrolReport)
+def generate_report(request: Request) -> PatrolReport:
+    report = _reports(request).generate()
+    if report is None:
+        raise HTTPException(status_code=404, detail="no task")
+    return report

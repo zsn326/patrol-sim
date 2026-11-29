@@ -88,6 +88,15 @@
           </div>
         </dl>
 
+        <NaturalLanguagePanel
+          :loading="planLoading"
+          :error="planError"
+          :explanation="planResult?.explanation || ''"
+          :source="planResult?.source || ''"
+          :source-label="sourceLabel"
+          @submit="applyAgentCommand"
+        />
+
         <section class="route-card">
           <div class="route-heading">
             <span>巡检任务</span>
@@ -101,7 +110,10 @@
           </div>
           <div class="progress-summary">
             <strong>{{ progressLabel }}</strong>
-            <span>{{ currentTask?.progress_percent || 0 }}%</span>
+            <span>
+              {{ currentTask?.progress_percent || 0 }}% ·
+              异常 {{ currentTask?.anomaly_count || 0 }}
+            </span>
           </div>
           <div class="progress-track" aria-label="巡检任务进度">
             <i :style="{ width: `${currentTask?.progress_percent || 0}%` }"></i>
@@ -123,6 +135,22 @@
             </button>
             <button
               type="button"
+              :disabled="!currentTask || taskLoading || reportLoading"
+              @click="finishAndGenerateReport"
+            >
+              {{ reportLoading ? '生成日报中…' : '结束并生成日报' }}
+            </button>
+          </div>
+          <div class="secondary-actions">
+            <button
+              type="button"
+              :disabled="!isTaskActive"
+              @click="recordSimulatedAnomaly"
+            >
+              记录模拟异常
+            </button>
+            <button
+              type="button"
               :disabled="!isTaskActive"
               @click="cancelInspection"
             >
@@ -141,19 +169,35 @@
         </div>
 
         <p class="connection" :class="{ error }">
-          {{ error || sceneError || taskError || fileError || '已连接后端，状态每秒自动刷新' }}
+          {{ error || sceneError || taskError || planError || reportError || fileError || '已连接后端，状态每秒自动刷新' }}
         </p>
       </aside>
     </section>
+
+    <ReportModal
+      :open="reportOpen"
+      :report="report"
+      @close="agent.closeReport"
+    />
   </main>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue'
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue'
 import { storeToRefs } from 'pinia'
 
+import NaturalLanguagePanel from '../components/control/NaturalLanguagePanel.vue'
 import SimulationMap from '../components/map/SimulationMap.vue'
+import ReportModal from '../components/reports/ReportModal.vue'
 import { useTaskAnimation } from '../composables/useTaskAnimation'
+import { useAgentStore } from '../stores/agent'
 import { useSceneStore } from '../stores/scene'
 import { useSimulationStore } from '../stores/simulation'
 import { useTaskStore } from '../stores/task'
@@ -161,6 +205,7 @@ import { useTaskStore } from '../stores/task'
 const simulation = useSimulationStore()
 const scene = useSceneStore()
 const taskStore = useTaskStore()
+const agent = useAgentStore()
 const {
   robot,
   error,
@@ -186,6 +231,16 @@ const {
   statusLabel: taskStatusLabel,
   progressLabel,
 } = storeToRefs(taskStore)
+const {
+  planLoading,
+  planError,
+  planResult,
+  sourceLabel,
+  reportLoading,
+  reportError,
+  report,
+  reportOpen,
+} = storeToRefs(agent)
 const { displayedRobot } = useTaskAnimation(taskStore, simulation)
 
 const tools = [
@@ -201,6 +256,7 @@ const goal = ref(null)
 const missionWaypoints = ref([])
 let timer = null
 let replanTimer = null
+const autoReportedTaskIds = new Set()
 
 const displayPath = computed(() => {
   if (currentTask.value && isTaskActive.value) return currentTask.value.path
@@ -249,6 +305,15 @@ const routeMessage = computed(() => {
 const requestRoute = async () => {
   if (!goal.value) return
   await scene.planPath({ x: robot.value.x, y: robot.value.y }, goal.value)
+}
+
+const applyAgentCommand = async (prompt) => {
+  if (isTaskActive.value) return
+  const result = await agent.parseCommand(prompt)
+  if (!result) return
+  missionWaypoints.value = [...result.waypoints]
+  goal.value = result.target
+  scene.setPathResult(result.path)
 }
 
 const move = async (dx, dy) => {
@@ -305,6 +370,16 @@ const cancelInspection = async () => {
   await taskStore.cancelTask()
 }
 
+const recordSimulatedAnomaly = async () => {
+  await taskStore.recordAnomaly('模拟异常：设备运行参数超出阈值')
+}
+
+const finishAndGenerateReport = async () => {
+  const taskId = currentTask.value?.task_id
+  if (taskId) autoReportedTaskIds.add(taskId)
+  await agent.finishAndReport()
+}
+
 const clearMission = () => {
   if (isTaskActive.value) return
   missionWaypoints.value = []
@@ -330,6 +405,20 @@ const handleBaseImage = (event) => {
   baseImageUrl.value = URL.createObjectURL(file)
   event.target.value = ''
 }
+
+watch(
+  () => [currentTask.value?.task_id, currentTask.value?.status],
+  ([taskId, status]) => {
+    if (
+      taskId &&
+      status === 'completed' &&
+      !autoReportedTaskIds.has(taskId)
+    ) {
+      autoReportedTaskIds.add(taskId)
+      void agent.generateReport()
+    }
+  },
+)
 
 onMounted(() => {
   simulation.refreshStatus()
@@ -725,6 +814,29 @@ button {
 .mission-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+.secondary-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.secondary-actions button {
+  flex: 1;
+  padding: 7px 9px;
+  border: 1px solid #d7e1e8;
+  border-radius: 8px;
+  color: #607484;
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.secondary-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .status {

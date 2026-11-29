@@ -4,6 +4,8 @@
 已将 API、仿真服务和数据仓储分层，机器人状态由 `SimulationService`
 管理，任务和报告等业务数据使用 SQLite 持久化。
 
+Phase 3 增加 DeepSeek Function Calling、正则规则降级和结构化巡检日报。
+
 ## 功能与环境
 
 - `GET /api/map`：获取地图尺寸和障碍物。
@@ -16,6 +18,10 @@
 - `GET /api/v2/tasks/current`：获取当前任务快照。
 - `POST /api/v2/tasks/current/advance`：推进一格或结束巡检点停留。
 - `POST /api/v2/tasks/current/cancel`：取消正在执行的任务。
+- `POST /api/v2/tasks/current/anomalies`：记录巡检异常。
+- `POST /api/v2/tasks/current/finish`：结束当前任务。
+- `POST /api/v2/tasks/current/report`：生成结构化巡检日报。
+- `POST /api/v2/agent/parse`：自然语言解析并自动生成 A* 路径。
 - `GET /health`：检查服务与 SQLite 是否可用。
 - Python 版本：3.10 或更高版本。
 
@@ -40,6 +46,22 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 默认数据库为 `backend/data/patrol.db`，可通过 `PATROL_DB_PATH`
 环境变量修改。允许的前端来源可通过逗号分隔的
 `PATROL_ALLOWED_ORIGINS` 配置。
+
+## DeepSeek 配置
+
+在 `backend/.env` 中配置：
+
+```dotenv
+DEEPSEEK_API_KEY=sk-你的DeepSeek密钥
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-flash
+LLM_TIMEOUT_SECONDS=12
+LLM_MAX_RETRIES=1
+```
+
+服务启动时读取该文件，修改后需要重启后端。API Key 不会返回给前端。
+未配置 Key 或模型调用失败时，解析自动回退到方向正则，日报自动回退到
+模板生成。
 
 ## 接口验证
 
@@ -72,6 +94,10 @@ python -m unittest discover -s tests -v
 和 V2 HTTP 接口。
 
 测试还覆盖 V1 路由兼容、SQLite 初始化、任务仓储和报告仓储。
+
+Phase 3 测试覆盖 Function Calling 参数解析、规则降级、无 Key 场景、
+异常记录、点位事实汇总和结构化日报生成。测试使用 Mock，不会发起真实
+计费请求。
 
 ## 目录结构
 
@@ -126,6 +152,31 @@ curl -X POST http://127.0.0.1:8000/api/v2/tasks/current/advance
 - `completed`：全部巡检点完成。
 - `blocked`：障碍变化后无可行路线。
 - `cancelled`：用户取消。
+
+## Agent 与日报接口
+
+自然语言解析并自动寻路：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/agent/parse \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"去检查右上角，有异常就报警"}'
+```
+
+记录模拟异常：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/tasks/current/anomalies \
+  -H 'Content-Type: application/json' \
+  -d '{"description":"设备温度超出阈值"}'
+```
+
+结束任务并生成日报：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/tasks/current/finish
+curl -X POST http://127.0.0.1:8000/api/v2/tasks/current/report
+```
 
 ## Docker
 

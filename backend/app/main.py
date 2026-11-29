@@ -6,7 +6,12 @@ from app.api.v2 import router as v2_router
 from app.config import Settings
 from app.database import Database
 from app.models import HealthResponse, ServiceInfo
+from app.repositories.report_repository import ReportRepository
 from app.repositories.scene_repository import SceneRepository
+from app.repositories.task_repository import TaskRepository
+from app.services.agent import AgentService
+from app.services.llm import DeepSeekClient
+from app.services.report import ReportService
 from app.services.simulation import SimulationService
 from app.services.scene import SceneService
 from app.services.task_engine import TaskEngine
@@ -18,6 +23,9 @@ def create_app(
     database: Database | None = None,
     scene: SceneService | None = None,
     task_engine: TaskEngine | None = None,
+    llm_client: DeepSeekClient | None = None,
+    agent_service: AgentService | None = None,
+    report_service: ReportService | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     database = database or Database(settings.database_path)
@@ -35,6 +43,18 @@ def create_app(
     app.state.task_engine = task_engine or TaskEngine(
         simulation=app.state.simulation,
         scene=app.state.scene,
+        task_repository=TaskRepository(database),
+    )
+    app.state.llm_client = llm_client or DeepSeekClient(settings)
+    app.state.agent = agent_service or AgentService(
+        simulation=app.state.simulation,
+        scene=app.state.scene,
+        llm_client=app.state.llm_client,
+    )
+    app.state.report_service = report_service or ReportService(
+        task_engine=app.state.task_engine,
+        llm_client=app.state.llm_client,
+        report_repository=ReportRepository(database),
     )
 
     app.add_middleware(

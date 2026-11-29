@@ -32,10 +32,14 @@ class PlatformFoundationTests(unittest.TestCase):
                 "/api/v2/tasks/current",
                 "/api/v2/tasks/current/advance",
                 "/api/v2/tasks/current/cancel",
+                "/api/v2/tasks/current/anomalies",
+                "/api/v2/tasks/current/finish",
+                "/api/v2/tasks/current/report",
+                "/api/v2/agent/parse",
             }
             <= paths
         )
-        self.assertEqual(app.state.settings.app_version, "2.0.0-phase0")
+        self.assertEqual(app.state.settings.app_version, "2.0.0-phase3")
 
     def test_settings_can_use_an_explicit_database_path(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -43,7 +47,7 @@ class PlatformFoundationTests(unittest.TestCase):
             settings = Settings(database_path=path)
 
             self.assertEqual(settings.database_path, path)
-            self.assertEqual(settings.app_version, "2.0.0-phase0")
+            self.assertEqual(settings.app_version, "2.0.0-phase3")
 
     def test_database_initializes_v2_tables(self):
         with tempfile.TemporaryDirectory() as directory:

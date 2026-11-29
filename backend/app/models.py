@@ -127,6 +127,8 @@ class TaskSnapshot(BaseModel):
     progress_percent: int
     route_revision: int
     scene_version: int
+    anomaly_count: int = 0
+    started_at: str | None = None
     replanned: bool = False
     reason: str | None = None
 
@@ -138,3 +140,47 @@ class CurrentTaskResponse(BaseModel):
 class SceneMutationResponse(BaseModel):
     scene: SceneResponse
     task_update: TaskSnapshot | None = None
+
+
+class AgentPlanRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=500)
+
+
+class AgentPlanResponse(BaseModel):
+    source: Literal["deepseek", "rule"]
+    target: Point
+    waypoints: list[Point]
+    alarm_on_anomaly: bool
+    path: PathResponse
+    explanation: str
+
+
+class AnomalyRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=200)
+
+
+class ReportFacts(BaseModel):
+    task_id: str
+    status: str
+    duration_seconds: int
+    visited_waypoints: list[Point]
+    total_waypoints: int
+    anomaly_count: int
+    anomalies: list[str]
+    route_revisions: int
+
+
+class ReportSections(BaseModel):
+    summary: str
+    coverage: str
+    anomaly_summary: str
+    risk_level: Literal["low", "medium", "high"]
+    recommendations: list[str]
+
+
+class PatrolReport(BaseModel):
+    task_id: str
+    provider: Literal["deepseek", "template"]
+    generated_at: str
+    facts: ReportFacts
+    sections: ReportSections

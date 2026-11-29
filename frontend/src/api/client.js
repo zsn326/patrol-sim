@@ -60,4 +60,24 @@ export const api = {
     request('/v2/tasks/current/cancel', {
       method: 'POST',
     }),
+  recordAnomaly: (description) =>
+    request('/v2/tasks/current/anomalies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description }),
+    }),
+  finishTask: () =>
+    request('/v2/tasks/current/finish', {
+      method: 'POST',
+    }),
+  generateReport: () =>
+    request('/v2/tasks/current/report', {
+      method: 'POST',
+    }),
+  parseAgentCommand: (prompt) =>
+    request('/v2/agent/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }),
 }

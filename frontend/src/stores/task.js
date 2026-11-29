@@ -101,6 +101,35 @@ export const useTaskStore = defineStore('task', () => {
     }
   }
 
+  const recordAnomaly = async (description) => {
+    if (!currentTask.value) return null
+    taskError.value = ''
+    try {
+      const snapshot = await api.recordAnomaly(description)
+      applySnapshot(snapshot)
+      return snapshot
+    } catch (err) {
+      taskError.value = `异常记录失败：${err.message}`
+      return null
+    }
+  }
+
+  const finishTask = async () => {
+    if (!currentTask.value) return null
+    taskLoading.value = true
+    taskError.value = ''
+    try {
+      const snapshot = await api.finishTask()
+      applySnapshot(snapshot)
+      return snapshot
+    } catch (err) {
+      taskError.value = `任务结束失败：${err.message}`
+      return null
+    } finally {
+      taskLoading.value = false
+    }
+  }
+
   return {
     currentTask,
     taskLoading,
@@ -114,5 +143,7 @@ export const useTaskStore = defineStore('task', () => {
     startTask,
     advanceTask,
     cancelTask,
+    recordAnomaly,
+    finishTask,
   }
 })

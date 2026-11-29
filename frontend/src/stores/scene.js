@@ -82,6 +82,10 @@ export const useSceneStore = defineStore('scene', () => {
     pathResult.value = null
   }
 
+  const setPathResult = (result) => {
+    pathResult.value = result
+  }
+
   return {
     sceneId,
     sceneName,
@@ -99,5 +103,6 @@ export const useSceneStore = defineStore('scene', () => {
     saveScene,
     planPath,
     clearPath,
+    setPathResult,
   }
 })
