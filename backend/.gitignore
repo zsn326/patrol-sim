@@ -7,6 +7,8 @@ build/
 __pycache__/
 *.pyc
 .pytest_cache/
+data/*.db
+data/*.db-*
 
 # 本地运行日志
 logs/

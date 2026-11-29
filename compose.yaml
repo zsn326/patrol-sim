@@ -2,14 +2,18 @@ services:
   backend:
     build:
       context: ./backend
+    environment:
+      PATROL_DB_PATH: /app/data/patrol.db
     ports:
       - "8000:8000"
+    volumes:
+      - patrol-data:/app/data
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/status')"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
       interval: 5s
       timeout: 3s
       retries: 10
@@ -24,3 +28,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+volumes:
+  patrol-data:

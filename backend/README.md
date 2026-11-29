@@ -1,13 +1,18 @@
 # 后端说明
 
-后端使用 FastAPI 提供二维地图、机器人状态和手动移动接口。机器人状态保存在进程内存中，服务重启后恢复到地图中心 `(250, 250)`。
+后端使用 FastAPI 提供二维地图、机器人状态和手动移动接口。V2 Phase 0
+已将 API、仿真服务和数据仓储分层，机器人状态由 `SimulationService`
+管理，任务和报告等业务数据使用 SQLite 持久化。
 
 ## 功能与环境
 
 - `GET /api/map`：获取地图尺寸和障碍物。
 - `GET /api/status`：获取机器人、障碍物和地图状态。
 - `POST /api/move`：发送 `dx`、`dy` 位移指令。
+- `GET /health`：检查服务与 SQLite 是否可用。
 - Python 版本：3.10 或更高版本。
+
+V1 接口路径保持不变，V2 业务接口后续使用 `/api/v2` 命名空间。
 
 ## 本地启动
 
@@ -21,7 +26,13 @@ pip install -r requirements.txt
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-服务地址为 <http://127.0.0.1:8000>，交互式接口文档为 <http://127.0.0.1:8000/docs>。
+服务地址为 <http://127.0.0.1:8000>，交互式接口文档为
+<http://127.0.0.1:8000/docs>，健康检查为
+<http://127.0.0.1:8000/health>。
+
+默认数据库为 `backend/data/patrol.db`，可通过 `PATROL_DB_PATH`
+环境变量修改。允许的前端来源可通过逗号分隔的
+`PATROL_ALLOWED_ORIGINS` 配置。
 
 ## 接口验证
 
@@ -49,6 +60,20 @@ python -m unittest discover -s tests -v
 ```
 
 测试覆盖状态字段、地图接口、方向更新和地图边界约束。
+
+测试还覆盖 V1 路由兼容、SQLite 初始化、任务仓储和报告仓储。
+
+## 目录结构
+
+```text
+main.py                  uvicorn 兼容入口
+app/main.py              FastAPI 应用工厂
+app/api/                 路由层
+app/services/            仿真与后续业务服务
+app/repositories/        任务、报告等持久化仓储
+app/database.py          SQLite 初始化和连接
+tests/                   后端自动测试
+```
 
 ## Docker
 

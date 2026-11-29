@@ -1,0 +1,33 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+).replace(/\/$/, '')
+
+const request = async (path, options = {}) => {
+  const response = await fetch(`${API_BASE_URL}${path}`, options)
+  let payload = null
+
+  try {
+    payload = await response.json()
+  } catch {
+    payload = null
+  }
+
+  if (!response.ok) {
+    const detail = payload?.detail
+    const message =
+      typeof detail === 'string' ? detail : `请求失败（HTTP ${response.status}）`
+    throw new Error(message)
+  }
+
+  return payload
+}
+
+export const api = {
+  getStatus: () => request('/status'),
+  move: (dx, dy) =>
+    request('/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dx, dy }),
+    }),
+}
