@@ -58,3 +58,44 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     database: Literal["ok"]
     version: str
+
+
+class Point(BaseModel):
+    x: int = Field(ge=0, le=500)
+    y: int = Field(ge=0, le=500)
+
+
+class SceneResponse(BaseModel):
+    scene_id: str
+    name: str
+    width: int
+    height: int
+    cell_size: int
+    grid_width: int
+    grid_height: int
+    blocked_cells: list[int]
+    version: int
+
+
+class SceneUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    blocked_cells: list[int]
+    expected_version: int | None = Field(default=None, ge=0)
+
+
+class PathRequest(BaseModel):
+    start: Point
+    goal: Point
+
+
+class PathResponse(BaseModel):
+    reachable: bool
+    reason: Literal["start_blocked", "goal_blocked", "no_path"] | None = None
+    start: Point
+    goal: Point
+    grid_path: list[int]
+    path: list[Point]
+    waypoints: list[Point]
+    distance: int
+    clearance_cells: int
+    scene_version: int

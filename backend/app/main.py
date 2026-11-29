@@ -2,16 +2,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import router as v1_router
+from app.api.v2 import router as v2_router
 from app.config import Settings
 from app.database import Database
 from app.models import HealthResponse, ServiceInfo
+from app.repositories.scene_repository import SceneRepository
 from app.services.simulation import SimulationService
+from app.services.scene import SceneService
 
 
 def create_app(
     settings: Settings | None = None,
     simulation: SimulationService | None = None,
     database: Database | None = None,
+    scene: SceneService | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     database = database or Database(settings.database_path)
@@ -25,6 +29,7 @@ def create_app(
     app.state.settings = settings
     app.state.database = database
     app.state.simulation = simulation or SimulationService()
+    app.state.scene = scene or SceneService(SceneRepository(database))
 
     app.add_middleware(
         CORSMiddleware,
@@ -34,6 +39,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.include_router(v1_router)
+    app.include_router(v2_router)
 
     @app.get("/", response_model=ServiceInfo)
     def root() -> ServiceInfo:

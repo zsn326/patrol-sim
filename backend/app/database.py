@@ -42,6 +42,17 @@ CREATE TABLE IF NOT EXISTS reports (
     FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS scenes (
+    scene_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    cell_size INTEGER NOT NULL,
+    blocked_json TEXT NOT NULL DEFAULT '[]',
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_task_events_task_id
     ON task_events(task_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_telemetry_samples_created_at

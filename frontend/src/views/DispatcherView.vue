@@ -7,16 +7,58 @@
       </nav>
       <p class="eyebrow">PATROL SIMULATOR</p>
       <h1>智能巡检机器人二维仿真系统</h1>
-      <p class="intro">通过手动指令控制机器人移动，并实时查看位置、朝向与运行状态。</p>
+      <p class="intro">导入厂区底图、绘制障碍物并使用 A* 预览可通行路线，同时保留手动控制能力。</p>
     </header>
 
     <section class="main">
       <div class="map-wrap">
-        <canvas ref="canvasRef" width="500" height="500" class="map" aria-label="巡检机器人二维地图"></canvas>
+        <div class="map-toolbar">
+          <label class="upload-button">
+            上传底图
+            <input type="file" accept="image/png,image/jpeg,image/webp" @change="handleBaseImage" />
+          </label>
+
+          <div class="tool-group" aria-label="场景编辑工具">
+            <button
+              v-for="tool in tools"
+              :key="tool.id"
+              type="button"
+              :class="{ active: editorTool === tool.id }"
+              @click="editorTool = tool.id"
+            >
+              {{ tool.label }}
+            </button>
+          </div>
+
+          <button type="button" class="save-button" :disabled="sceneSaving" @click="saveScene">
+            {{ sceneSaving ? '保存中…' : '保存场景' }}
+          </button>
+        </div>
+
+        <SimulationMap
+          :base-image-url="baseImageUrl"
+          :blocked-cells="blockedCells"
+          :path="plannedPath"
+          :waypoints="plannedWaypoints"
+          :robot="robot"
+          :tool="editorTool"
+          :scene-version="sceneVersion"
+          @paint-cells="handlePaintCells"
+          @set-goal="handleGoal"
+        />
+
+        <div class="map-feedback">
+          <span>25×25 网格 · 场景 v{{ sceneVersion }}</span>
+          <span v-if="sceneDirty" class="dirty">有未保存修改</span>
+          <span v-else class="saved">已保存</span>
+        </div>
+
         <div class="legend" aria-label="地图图例">
+          <span><i class="legend-base"></i>底图</span>
           <span><i class="legend-robot"></i>机器人</span>
           <span><i class="legend-obstacle"></i>障碍物</span>
-          <span><i class="legend-road"></i>可通行区域</span>
+          <span><i class="legend-path"></i>A* 路径</span>
+          <span><i class="legend-goal"></i>目标点</span>
         </div>
       </div>
 
@@ -41,6 +83,17 @@
           </div>
         </dl>
 
+        <section class="route-card">
+          <div class="route-heading">
+            <span>路径规划</span>
+            <button v-if="hasRoute" type="button" @click="clearRoute">清除</button>
+          </div>
+          <p v-if="routeMessage" class="route-message" :class="{ warning: routeUnreachable }">
+            {{ routeMessage }}
+          </p>
+          <p v-else class="route-message">选择“设目标”后点击地图生成 A* 路径。</p>
+        </section>
+
         <div class="d-pad" aria-label="机器人方向控制">
           <button type="button" :disabled="isMoving" @click="move(0, -20)">↑ 向上</button>
           <div>
@@ -51,7 +104,7 @@
         </div>
 
         <p class="connection" :class="{ error }">
-          {{ error || '已连接后端，状态每秒自动刷新' }}
+          {{ error || sceneError || fileError || '已连接后端，状态每秒自动刷新' }}
         </p>
       </aside>
     </section>
@@ -59,90 +112,128 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import SimulationMap from '../components/map/SimulationMap.vue'
+import { useSceneStore } from '../stores/scene'
 import { useSimulationStore } from '../stores/simulation'
 
 const simulation = useSimulationStore()
+const scene = useSceneStore()
 const {
   robot,
-  obstacles,
   error,
   isMoving,
   directionLabel,
   statusLabel,
 } = storeToRefs(simulation)
+const {
+  blockedCells,
+  sceneVersion,
+  sceneDirty,
+  sceneSaving,
+  sceneError,
+  plannedPath,
+  plannedWaypoints,
+  pathResult,
+} = storeToRefs(scene)
 
-const canvasRef = ref(null)
-let ctx = null
+const tools = [
+  { id: 'brush', label: '画笔' },
+  { id: 'rectangle', label: '框选' },
+  { id: 'eraser', label: '橡皮' },
+  { id: 'goal', label: '设目标' },
+]
+const editorTool = ref('brush')
+const baseImageUrl = ref('')
+const fileError = ref('')
+const goal = ref(null)
 let timer = null
+
+const hasRoute = computed(() => Boolean(pathResult.value))
+const routeUnreachable = computed(
+  () => pathResult.value && !pathResult.value.reachable,
+)
+const routeMessage = computed(() => {
+  if (!pathResult.value) return ''
+  if (pathResult.value.reachable) {
+    return `可通行，预计 ${pathResult.value.distance} 像素，经过 ${pathResult.value.grid_path.length} 个网格；障碍安全膨胀 ${pathResult.value.clearance_cells} 格。`
+  }
+  const reasons = {
+    start_blocked: '起点位于障碍物中，无法规划。',
+    goal_blocked: '目标点位于障碍物中，请重新选择。',
+    no_path: '目标不可达，请调整场景或目标点。',
+  }
+  return reasons[pathResult.value.reason] || '当前路线规划失败。'
+})
+
+const requestRoute = async () => {
+  if (!goal.value) return
+  await scene.planPath({ x: robot.value.x, y: robot.value.y }, goal.value)
+}
 
 const move = async (dx, dy) => {
   await simulation.move(dx, dy)
-  draw()
+  if (goal.value) await requestRoute()
 }
 
-const draw = () => {
-  if (!ctx) return
-
-  ctx.clearRect(0, 0, 500, 500)
-  ctx.fillStyle = '#f7f9fb'
-  ctx.fillRect(0, 0, 500, 500)
-
-  ctx.strokeStyle = '#e5eaf0'
-  ctx.lineWidth = 1
-  for (let i = 0; i <= 500; i += 50) {
-    ctx.beginPath()
-    ctx.moveTo(i, 0)
-    ctx.lineTo(i, 500)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(0, i)
-    ctx.lineTo(500, i)
-    ctx.stroke()
+const handlePaintCells = ({ cells, blocked }) => {
+  scene.setCells(cells, blocked)
+  if (goal.value) {
+    scene.clearPath()
+    goal.value = null
   }
+}
 
-  ctx.fillStyle = '#cad3df'
-  obstacles.value.forEach((obstacle) => {
-    ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
-  })
+const handleGoal = async (point) => {
+  goal.value = point
+  await requestRoute()
+}
 
-  ctx.strokeStyle = '#243746'
-  ctx.lineWidth = 3
-  ctx.strokeRect(1.5, 1.5, 497, 497)
+const saveScene = async () => {
+  const saved = await scene.saveScene()
+  if (saved && goal.value) await requestRoute()
+}
 
-  const heading = ((robot.value.heading ?? 0) * Math.PI) / 180
-  const tipX = robot.value.x + Math.cos(heading) * 28
-  const tipY = robot.value.y + Math.sin(heading) * 28
+const clearRoute = () => {
+  goal.value = null
+  scene.clearPath()
+}
 
-  ctx.beginPath()
-  ctx.moveTo(robot.value.x, robot.value.y)
-  ctx.lineTo(tipX, tipY)
-  ctx.strokeStyle = '#0f766e'
-  ctx.lineWidth = 5
-  ctx.lineCap = 'round'
-  ctx.stroke()
-
-  ctx.beginPath()
-  ctx.arc(robot.value.x, robot.value.y, 15, 0, Math.PI * 2)
-  ctx.fillStyle = '#14b8a6'
-  ctx.fill()
-  ctx.strokeStyle = '#0f766e'
-  ctx.lineWidth = 3
-  ctx.stroke()
+const handleBaseImage = (event) => {
+  const file = event.target.files?.[0]
+  fileError.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    fileError.value = '底图仅支持 PNG、JPEG 或 WebP。'
+    event.target.value = ''
+    return
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    fileError.value = '底图不能超过 8 MB。'
+    event.target.value = ''
+    return
+  }
+  if (baseImageUrl.value) URL.revokeObjectURL(baseImageUrl.value)
+  baseImageUrl.value = URL.createObjectURL(file)
+  event.target.value = ''
 }
 
 onMounted(() => {
-  ctx = canvasRef.value.getContext('2d')
-  simulation.refreshStatus().then(draw)
+  simulation.refreshStatus()
+  scene.loadScene()
   timer = window.setInterval(() => {
-    simulation.refreshStatus().then(draw)
+    simulation.refreshStatus()
   }, 1000)
 })
 
 onUnmounted(() => {
   window.clearInterval(timer)
+})
+
+onBeforeUnmount(() => {
+  if (baseImageUrl.value) URL.revokeObjectURL(baseImageUrl.value)
 })
 </script>
 
@@ -255,11 +346,76 @@ button {
   overflow: hidden;
 }
 
-.map {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5eaf0;
+  background: #fff;
+}
+
+.upload-button,
+.map-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid #cfd9e1;
+  border-radius: 8px;
+  color: #344b59;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.upload-button input {
+  display: none;
+}
+
+.tool-group {
+  display: flex;
+  gap: 5px;
+}
+
+.map-toolbar button.active {
+  border-color: #0f9f90;
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.map-toolbar .save-button {
+  margin-left: auto;
+  border-color: #0f766e;
+  color: #fff;
+  background: #0f766e;
+}
+
+.map-toolbar .save-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.map-feedback {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  border-top: 1px solid #e5eaf0;
+  color: #738696;
+  font-size: 11px;
+}
+
+.map-feedback .dirty {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.map-feedback .saved {
+  color: #0f766e;
+  font-weight: 700;
 }
 
 .legend {
@@ -290,13 +446,26 @@ button {
   background: #14b8a6;
 }
 
-.legend-obstacle {
-  background: #cad3df;
+.legend-base {
+  border: 1px solid #4b5563;
+  background:
+    linear-gradient(135deg, rgba(107, 114, 128, 0.75), rgba(229, 231, 235, 0.4));
 }
 
-.legend-road {
-  border: 1px solid #e5eaf0;
-  background: #f7f9fb;
+.legend-obstacle {
+  background: rgba(239, 68, 68, 0.55);
+}
+
+.legend-path {
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: #2563eb;
+}
+
+.legend-goal {
+  border: 2px solid #f97316;
+  border-radius: 50% !important;
+  background: #fff7ed;
 }
 
 .panel {
@@ -341,6 +510,43 @@ button {
   margin: 5px 0 0;
   color: #203541;
   font-weight: 700;
+}
+
+.route-card {
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid #dbe5ec;
+  border-radius: 12px;
+  background: #f8fbfc;
+}
+
+.route-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #526675;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.route-heading button {
+  padding: 2px 7px;
+  border: 0;
+  color: #0f766e;
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.route-message {
+  margin: 8px 0 0;
+  color: #5c7080;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.route-message.warning {
+  color: #b42318;
 }
 
 .status {

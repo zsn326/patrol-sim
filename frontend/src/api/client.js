@@ -30,4 +30,17 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dx, dy }),
     }),
+  getScene: () => request('/v2/scene'),
+  saveScene: (payload) =>
+    request('/v2/scene', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  planPath: (start, goal) =>
+    request('/v2/navigation/path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start, goal }),
+    }),
 }

@@ -19,7 +19,18 @@ class PlatformFoundationTests(unittest.TestCase):
             app = create_app(database=database)
             paths = set(app.openapi()["paths"])
 
-        self.assertTrue({"/", "/health", "/api/map", "/api/status", "/api/move"} <= paths)
+        self.assertTrue(
+            {
+                "/",
+                "/health",
+                "/api/map",
+                "/api/status",
+                "/api/move",
+                "/api/v2/scene",
+                "/api/v2/navigation/path",
+            }
+            <= paths
+        )
         self.assertEqual(app.state.settings.app_version, "2.0.0-phase0")
 
     def test_settings_can_use_an_explicit_database_path(self):
@@ -40,6 +51,7 @@ class PlatformFoundationTests(unittest.TestCase):
                 {"tasks", "task_events", "telemetry_samples", "reports"}
                 <= database.table_names()
             )
+            self.assertIn("scenes", database.table_names())
 
     def test_repositories_persist_tasks_and_reports(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -9,10 +9,13 @@
 - `GET /api/map`：获取地图尺寸和障碍物。
 - `GET /api/status`：获取机器人、障碍物和地图状态。
 - `POST /api/move`：发送 `dx`、`dy` 位移指令。
+- `GET /api/v2/scene`：获取 25×25 场景网格和版本。
+- `PUT /api/v2/scene`：保存障碍网格，支持乐观版本校验。
+- `POST /api/v2/navigation/path`：执行 A* 路径规划。
 - `GET /health`：检查服务与 SQLite 是否可用。
 - Python 版本：3.10 或更高版本。
 
-V1 接口路径保持不变，V2 业务接口后续使用 `/api/v2` 命名空间。
+V1 接口路径保持不变，V2 接口使用 `/api/v2` 命名空间。
 
 ## 本地启动
 
@@ -56,10 +59,12 @@ curl -X POST http://127.0.0.1:8000/api/move \
 
 ```bash
 source venv/bin/activate
+pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖状态字段、地图接口、方向更新和地图边界约束。
+测试覆盖状态字段、地图接口、方向更新、地图边界约束、A* 路径、
+障碍膨胀、不可达处理、场景版本冲突和 V2 HTTP 接口。
 
 测试还覆盖 V1 路由兼容、SQLite 初始化、任务仓储和报告仓储。
 
@@ -73,6 +78,24 @@ app/services/            仿真与后续业务服务
 app/repositories/        任务、报告等持久化仓储
 app/database.py          SQLite 初始化和连接
 tests/                   后端自动测试
+```
+
+## 场景接口示例
+
+保存空障碍场景：
+
+```bash
+curl -X PUT http://127.0.0.1:8000/api/v2/scene \
+  -H 'Content-Type: application/json' \
+  -d '{"blocked_cells":[],"expected_version":1}'
+```
+
+规划路径：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/navigation/path \
+  -H 'Content-Type: application/json' \
+  -d '{"start":{"x":250,"y":250},"goal":{"x":450,"y":50}}'
 ```
 
 ## Docker

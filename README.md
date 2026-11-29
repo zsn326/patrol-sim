@@ -2,7 +2,7 @@
 
 这是一个可在浏览器中运行的巡检机器人二维仿真项目。页面展示地图、障碍物和机器人，用户可通过方向按钮发出移动指令，并实时查看机器人位置、朝向和运行状态。
 
-当前 V2 工作分支为 `feat/v2-platform`。Phase 0 已完成平台架构基座：前端采用 Vue Router 和 Pinia，后端按 API、服务和仓储分层，并加入 SQLite 持久化。V1 接口与调度员控制页面保持兼容。
+当前 V2 工作分支为 `feat/v2-platform`。Phase 0 已完成平台架构基座，Phase 1 已完成轻量数字孪生场景、25×25 导航网格和 A* 路径规划。V1 接口与手动控制保持兼容。
 
 ## 功能
 
@@ -13,6 +13,9 @@
 - 提供地图、机器人状态和移动控制 API。
 - 包含后端自动测试、前端构建检查和 Docker Compose 部署配置。
 - 预留调度员、厂长两种角色路由和 V2 任务、遥测、报告数据表。
+- 支持上传并半透明显示厂区底图。
+- 支持画笔、框选和橡皮编辑障碍网格，场景保存到 SQLite。
+- 支持障碍膨胀、A* 绕障、巡检目标显示和不可达反馈。
 
 ## 技术选型
 
@@ -54,8 +57,11 @@ cd backend
 venv/bin/python -m unittest discover -s tests -v
 
 cd ../frontend
+npm test
 npm run build
 ```
+
+后端测试依赖需执行 `pip install -r backend/requirements-dev.txt`。
 
 ## 项目文档
 
