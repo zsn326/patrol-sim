@@ -9,6 +9,7 @@ from app.models import HealthResponse, ServiceInfo
 from app.repositories.scene_repository import SceneRepository
 from app.services.simulation import SimulationService
 from app.services.scene import SceneService
+from app.services.task_engine import TaskEngine
 
 
 def create_app(
@@ -16,6 +17,7 @@ def create_app(
     simulation: SimulationService | None = None,
     database: Database | None = None,
     scene: SceneService | None = None,
+    task_engine: TaskEngine | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     database = database or Database(settings.database_path)
@@ -30,6 +32,10 @@ def create_app(
     app.state.database = database
     app.state.simulation = simulation or SimulationService()
     app.state.scene = scene or SceneService(SceneRepository(database))
+    app.state.task_engine = task_engine or TaskEngine(
+        simulation=app.state.simulation,
+        scene=app.state.scene,
+    )
 
     app.add_middleware(
         CORSMiddleware,

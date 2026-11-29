@@ -50,13 +50,13 @@ export const useSceneStore = defineStore('scene', () => {
     sceneSaving.value = true
     sceneError.value = ''
     try {
-      const payload = await api.saveScene({
+      const response = await api.saveScene({
         name: sceneName.value,
         blocked_cells: blockedCells.value,
         expected_version: sceneVersion.value,
       })
-      applyScene(payload)
-      return payload
+      applyScene(response.scene)
+      return response
     } catch (err) {
       sceneError.value = `场景保存失败：${err.message}`
       return null

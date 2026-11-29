@@ -63,6 +63,10 @@ export const useSimulationStore = defineStore('simulation', () => {
     }
   }
 
+  const setRobot = (nextRobot) => {
+    robot.value = { ...nextRobot }
+  }
+
   return {
     robot,
     obstacles,
@@ -72,5 +76,6 @@ export const useSimulationStore = defineStore('simulation', () => {
     statusLabel,
     refreshStatus,
     move,
+    setRobot,
   }
 })

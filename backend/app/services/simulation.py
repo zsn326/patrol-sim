@@ -8,7 +8,9 @@ from app.models import (
     MoveResponse,
     Obstacle,
     RobotState,
+    RobotStatus,
     StatusResponse,
+    Point,
 )
 
 
@@ -70,6 +72,21 @@ class SimulationService:
         self.robot.direction = direction
         self.robot.status = "moving" if command.dx or command.dy else "idle"
         return MoveResponse(message="success", robot=self.robot.model_copy(deep=True))
+
+    def move_to(self, point: Point, status: RobotStatus = "moving") -> RobotState:
+        dx = point.x - self.robot.x
+        dy = point.y - self.robot.y
+        heading, direction = self._heading_for(dx, dy)
+        self.robot.x = point.x
+        self.robot.y = point.y
+        self.robot.heading = heading
+        self.robot.direction = direction
+        self.robot.status = status
+        return self.robot.model_copy(deep=True)
+
+    def set_status(self, status: RobotStatus) -> RobotState:
+        self.robot.status = status
+        return self.robot.model_copy(deep=True)
 
     def _heading_for(self, dx: int, dy: int) -> tuple[int, Direction]:
         if dx > 0:

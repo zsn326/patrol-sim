@@ -12,6 +12,10 @@
 - `GET /api/v2/scene`：获取 25×25 场景网格和版本。
 - `PUT /api/v2/scene`：保存障碍网格，支持乐观版本校验。
 - `POST /api/v2/navigation/path`：执行 A* 路径规划。
+- `POST /api/v2/tasks`：创建多点巡检任务。
+- `GET /api/v2/tasks/current`：获取当前任务快照。
+- `POST /api/v2/tasks/current/advance`：推进一格或结束巡检点停留。
+- `POST /api/v2/tasks/current/cancel`：取消正在执行的任务。
 - `GET /health`：检查服务与 SQLite 是否可用。
 - Python 版本：3.10 或更高版本。
 
@@ -64,7 +68,8 @@ python -m unittest discover -s tests -v
 ```
 
 测试覆盖状态字段、地图接口、方向更新、地图边界约束、A* 路径、
-障碍膨胀、不可达处理、场景版本冲突和 V2 HTTP 接口。
+障碍膨胀、不可达处理、场景版本冲突、任务状态机、进度同步、动态重规划
+和 V2 HTTP 接口。
 
 测试还覆盖 V1 路由兼容、SQLite 初始化、任务仓储和报告仓储。
 
@@ -97,6 +102,30 @@ curl -X POST http://127.0.0.1:8000/api/v2/navigation/path \
   -H 'Content-Type: application/json' \
   -d '{"start":{"x":250,"y":250},"goal":{"x":450,"y":50}}'
 ```
+
+## 任务接口示例
+
+创建三点巡检任务：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/tasks \
+  -H 'Content-Type: application/json' \
+  -d '{"waypoints":[{"x":290,"y":250},{"x":450,"y":250},{"x":450,"y":50}]}'
+```
+
+推进一步：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v2/tasks/current/advance
+```
+
+任务状态包括：
+
+- `moving`：机器人正在前往巡检点。
+- `inspecting`：机器人已到达巡检点并停留检查。
+- `completed`：全部巡检点完成。
+- `blocked`：障碍变化后无可行路线。
+- `cancelled`：用户取消。
 
 ## Docker
 

@@ -44,7 +44,7 @@ class SceneApiTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        payload = response.json()
+        payload = response.json()["scene"]
         self.assertEqual(payload["name"], "测试厂区")
         self.assertEqual(payload["blocked_cells"], [5, 6])
         self.assertEqual(payload["version"], 2)

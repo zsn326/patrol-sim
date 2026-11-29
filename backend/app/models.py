@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 Direction = Literal["east", "south", "west", "north"]
-RobotStatus = Literal["idle", "moving"]
+RobotStatus = Literal["idle", "moving", "inspecting"]
 
 
 class Obstacle(BaseModel):
@@ -99,3 +99,42 @@ class PathResponse(BaseModel):
     distance: int
     clearance_cells: int
     scene_version: int
+
+
+TaskStatus = Literal[
+    "moving",
+    "inspecting",
+    "completed",
+    "blocked",
+    "cancelled",
+    "failed",
+]
+
+
+class CreateTaskRequest(BaseModel):
+    waypoints: list[Point] = Field(min_length=1, max_length=20)
+
+
+class TaskSnapshot(BaseModel):
+    task_id: str
+    status: TaskStatus
+    robot: RobotState
+    waypoints: list[Point]
+    path: list[Point]
+    completed_waypoints: int
+    total_waypoints: int
+    active_waypoint_index: int | None = None
+    progress_percent: int
+    route_revision: int
+    scene_version: int
+    replanned: bool = False
+    reason: str | None = None
+
+
+class CurrentTaskResponse(BaseModel):
+    task: TaskSnapshot | None = None
+
+
+class SceneMutationResponse(BaseModel):
+    scene: SceneResponse
+    task_update: TaskSnapshot | None = None

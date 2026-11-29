@@ -28,6 +28,10 @@ class PlatformFoundationTests(unittest.TestCase):
                 "/api/move",
                 "/api/v2/scene",
                 "/api/v2/navigation/path",
+                "/api/v2/tasks",
+                "/api/v2/tasks/current",
+                "/api/v2/tasks/current/advance",
+                "/api/v2/tasks/current/cancel",
             }
             <= paths
         )

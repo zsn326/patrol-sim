@@ -7,7 +7,7 @@
       </nav>
       <p class="eyebrow">PATROL SIMULATOR</p>
       <h1>智能巡检机器人二维仿真系统</h1>
-      <p class="intro">导入厂区底图、绘制障碍物并使用 A* 预览可通行路线，同时保留手动控制能力。</p>
+      <p class="intro">下发多点巡检任务，观察机器人沿 A* 路线平滑移动；运行中修改障碍会自动重规划。</p>
     </header>
 
     <section class="main">
@@ -24,6 +24,7 @@
               :key="tool.id"
               type="button"
               :class="{ active: editorTool === tool.id }"
+              :disabled="isTaskActive && tool.id === 'goal'"
               @click="editorTool = tool.id"
             >
               {{ tool.label }}
@@ -31,16 +32,16 @@
           </div>
 
           <button type="button" class="save-button" :disabled="sceneSaving" @click="saveScene">
-            {{ sceneSaving ? '保存中…' : '保存场景' }}
+            {{ sceneSaving ? '保存中…' : '保存并重规划' }}
           </button>
         </div>
 
         <SimulationMap
           :base-image-url="baseImageUrl"
           :blocked-cells="blockedCells"
-          :path="plannedPath"
-          :waypoints="plannedWaypoints"
-          :robot="robot"
+          :path="displayPath"
+          :waypoints="displayWaypoints"
+          :robot="displayRobot"
           :tool="editorTool"
           :scene-version="sceneVersion"
           @paint-cells="handlePaintCells"
@@ -71,7 +72,7 @@
         <dl class="state-grid">
           <div>
             <dt>当前坐标</dt>
-            <dd>({{ robot.x }}, {{ robot.y }})</dd>
+            <dd>({{ Math.round(displayRobot.x) }}, {{ Math.round(displayRobot.y) }})</dd>
           </div>
           <div>
             <dt>当前朝向</dt>
@@ -79,32 +80,68 @@
           </div>
           <div>
             <dt>运行状态</dt>
-            <dd><span class="status" :class="robot.status">{{ statusLabel }}</span></dd>
+            <dd>
+              <span class="status" :class="displayRobot.status">
+                {{ currentTask ? taskStatusLabel : robotStatusLabel }}
+              </span>
+            </dd>
           </div>
         </dl>
 
         <section class="route-card">
           <div class="route-heading">
-            <span>路径规划</span>
-            <button v-if="hasRoute" type="button" @click="clearRoute">清除</button>
+            <span>巡检任务</span>
+            <button
+              v-if="hasRoute && !isTaskActive"
+              type="button"
+              @click="clearMission"
+            >
+              清除
+            </button>
+          </div>
+          <div class="progress-summary">
+            <strong>{{ progressLabel }}</strong>
+            <span>{{ currentTask?.progress_percent || 0 }}%</span>
+          </div>
+          <div class="progress-track" aria-label="巡检任务进度">
+            <i :style="{ width: `${currentTask?.progress_percent || 0}%` }"></i>
           </div>
           <p v-if="routeMessage" class="route-message" :class="{ warning: routeUnreachable }">
             {{ routeMessage }}
           </p>
-          <p v-else class="route-message">选择“设目标”后点击地图生成 A* 路径。</p>
+          <p v-else class="route-message">
+            选择“设目标”并在地图上添加巡检点，然后开始巡检。
+          </p>
+          <div class="mission-actions">
+            <button
+              type="button"
+              class="primary"
+              :disabled="missionWaypoints.length === 0 || isTaskActive || taskLoading"
+              @click="startInspection"
+            >
+              {{ isTaskActive ? '任务执行中' : '开始巡检' }}
+            </button>
+            <button
+              type="button"
+              :disabled="!isTaskActive"
+              @click="cancelInspection"
+            >
+              取消任务
+            </button>
+          </div>
         </section>
 
         <div class="d-pad" aria-label="机器人方向控制">
-          <button type="button" :disabled="isMoving" @click="move(0, -20)">↑ 向上</button>
+          <button type="button" :disabled="isMoving || isTaskActive" @click="move(0, -20)">↑ 向上</button>
           <div>
-            <button type="button" :disabled="isMoving" @click="move(-20, 0)">← 向左</button>
-            <button type="button" :disabled="isMoving" @click="move(20, 0)">向右 →</button>
+            <button type="button" :disabled="isMoving || isTaskActive" @click="move(-20, 0)">← 向左</button>
+            <button type="button" :disabled="isMoving || isTaskActive" @click="move(20, 0)">向右 →</button>
           </div>
-          <button type="button" :disabled="isMoving" @click="move(0, 20)">↓ 向下</button>
+          <button type="button" :disabled="isMoving || isTaskActive" @click="move(0, 20)">↓ 向下</button>
         </div>
 
         <p class="connection" :class="{ error }">
-          {{ error || sceneError || fileError || '已连接后端，状态每秒自动刷新' }}
+          {{ error || sceneError || taskError || fileError || '已连接后端，状态每秒自动刷新' }}
         </p>
       </aside>
     </section>
@@ -116,17 +153,20 @@ import { computed, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import SimulationMap from '../components/map/SimulationMap.vue'
+import { useTaskAnimation } from '../composables/useTaskAnimation'
 import { useSceneStore } from '../stores/scene'
 import { useSimulationStore } from '../stores/simulation'
+import { useTaskStore } from '../stores/task'
 
 const simulation = useSimulationStore()
 const scene = useSceneStore()
+const taskStore = useTaskStore()
 const {
   robot,
   error,
   isMoving,
   directionLabel,
-  statusLabel,
+  statusLabel: robotStatusLabel,
 } = storeToRefs(simulation)
 const {
   blockedCells,
@@ -138,6 +178,15 @@ const {
   plannedWaypoints,
   pathResult,
 } = storeToRefs(scene)
+const {
+  currentTask,
+  taskLoading,
+  taskError,
+  isTaskActive,
+  statusLabel: taskStatusLabel,
+  progressLabel,
+} = storeToRefs(taskStore)
+const { displayedRobot } = useTaskAnimation(taskStore, simulation)
 
 const tools = [
   { id: 'brush', label: '画笔' },
@@ -149,13 +198,42 @@ const editorTool = ref('brush')
 const baseImageUrl = ref('')
 const fileError = ref('')
 const goal = ref(null)
+const missionWaypoints = ref([])
 let timer = null
+let replanTimer = null
 
-const hasRoute = computed(() => Boolean(pathResult.value))
+const displayPath = computed(() => {
+  if (currentTask.value && isTaskActive.value) return currentTask.value.path
+  return plannedPath.value
+})
+const displayWaypoints = computed(() => {
+  if (currentTask.value) return currentTask.value.waypoints
+  return missionWaypoints.value
+})
+const hasRoute = computed(
+  () => Boolean(pathResult.value) || displayPath.value.length > 1,
+)
 const routeUnreachable = computed(
-  () => pathResult.value && !pathResult.value.reachable,
+  () =>
+    currentTask.value?.status === 'blocked' ||
+    (pathResult.value && !pathResult.value.reachable),
 )
 const routeMessage = computed(() => {
+  if (currentTask.value?.status === 'blocked') {
+    return `路径受阻：${currentTask.value.reason || 'no_path'}，任务已安全停止。`
+  }
+  if (currentTask.value?.status === 'completed') {
+    return `${progressLabel.value}，本轮巡检已完成。`
+  }
+  if (currentTask.value?.status === 'cancelled') {
+    return '任务已取消，机器人已回到待机状态。'
+  }
+  if (currentTask.value?.replanned) {
+    return `检测到障碍变化，已生成路线修订 v${currentTask.value.route_revision}。`
+  }
+  if (isTaskActive.value) {
+    return `${taskStatusLabel.value}，剩余 ${Math.max(0, displayPath.value.length - 1)} 个网格步。`
+  }
   if (!pathResult.value) return ''
   if (pathResult.value.reachable) {
     return `可通行，预计 ${pathResult.value.distance} 像素，经过 ${pathResult.value.grid_path.length} 个网格；障碍安全膨胀 ${pathResult.value.clearance_cells} 格。`
@@ -174,29 +252,62 @@ const requestRoute = async () => {
 }
 
 const move = async (dx, dy) => {
+  if (isTaskActive.value) return
   await simulation.move(dx, dy)
   if (goal.value) await requestRoute()
 }
 
 const handlePaintCells = ({ cells, blocked }) => {
   scene.setCells(cells, blocked)
-  if (goal.value) {
-    scene.clearPath()
-    goal.value = null
-  }
+  scene.clearPath()
+  if (isTaskActive.value) scheduleReplan()
 }
 
 const handleGoal = async (point) => {
+  if (isTaskActive.value) return
+  missionWaypoints.value.push(point)
   goal.value = point
   await requestRoute()
 }
 
 const saveScene = async () => {
+  if (replanTimer) {
+    window.clearTimeout(replanTimer)
+    replanTimer = null
+  }
   const saved = await scene.saveScene()
-  if (saved && goal.value) await requestRoute()
+  if (saved?.task_update) {
+    taskStore.applySnapshot(saved.task_update)
+    missionWaypoints.value = [...saved.task_update.waypoints]
+    goal.value = null
+  } else if (saved && goal.value && !isTaskActive.value) {
+    await requestRoute()
+  }
 }
 
-const clearRoute = () => {
+const scheduleReplan = () => {
+  if (!isTaskActive.value) return
+  if (replanTimer) window.clearTimeout(replanTimer)
+  replanTimer = window.setTimeout(() => {
+    replanTimer = null
+    void saveScene()
+  }, 450)
+}
+
+const startInspection = async () => {
+  const snapshot = await taskStore.startTask(missionWaypoints.value)
+  if (!snapshot) return
+  scene.clearPath()
+  goal.value = null
+}
+
+const cancelInspection = async () => {
+  await taskStore.cancelTask()
+}
+
+const clearMission = () => {
+  if (isTaskActive.value) return
+  missionWaypoints.value = []
   goal.value = null
   scene.clearPath()
 }
@@ -223,6 +334,7 @@ const handleBaseImage = (event) => {
 onMounted(() => {
   simulation.refreshStatus()
   scene.loadScene()
+  taskStore.loadCurrent()
   timer = window.setInterval(() => {
     simulation.refreshStatus()
   }, 1000)
@@ -230,6 +342,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.clearInterval(timer)
+  if (replanTimer) window.clearTimeout(replanTimer)
 })
 
 onBeforeUnmount(() => {
@@ -384,6 +497,11 @@ button {
   border-color: #0f9f90;
   color: #0f766e;
   background: #ccfbf1;
+}
+
+.map-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
 }
 
 .map-toolbar .save-button {
@@ -549,6 +667,66 @@ button {
   color: #b42318;
 }
 
+.progress-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: #203541;
+  font-size: 12px;
+}
+
+.progress-summary span {
+  color: #0f766e;
+  font-weight: 800;
+}
+
+.progress-track {
+  height: 7px;
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: #e5eaf0;
+}
+
+.progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0f766e, #2dd4bf);
+  transition: width 300ms ease;
+}
+
+.mission-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mission-actions button {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid #cfd9e1;
+  border-radius: 8px;
+  color: #344b59;
+  background: #fff;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mission-actions button.primary {
+  border-color: #0f766e;
+  color: #fff;
+  background: #0f766e;
+}
+
+.mission-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .status {
   display: inline-flex;
   padding: 2px 8px;
@@ -564,6 +742,11 @@ button {
 .status.moving {
   color: #0f766e;
   background: #ccfbf1;
+}
+
+.status.inspecting {
+  color: #b45309;
+  background: #fef3c7;
 }
 
 .d-pad {

@@ -15,7 +15,9 @@ const request = async (path, options = {}) => {
   if (!response.ok) {
     const detail = payload?.detail
     const message =
-      typeof detail === 'string' ? detail : `请求失败（HTTP ${response.status}）`
+      typeof detail === 'string'
+        ? detail
+        : detail?.message || `请求失败（HTTP ${response.status}）`
     throw new Error(message)
   }
 
@@ -42,5 +44,20 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ start, goal }),
+    }),
+  getCurrentTask: () => request('/v2/tasks/current'),
+  createTask: (waypoints) =>
+    request('/v2/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ waypoints }),
+    }),
+  advanceTask: () =>
+    request('/v2/tasks/current/advance', {
+      method: 'POST',
+    }),
+  cancelTask: () =>
+    request('/v2/tasks/current/cancel', {
+      method: 'POST',
     }),
 }
