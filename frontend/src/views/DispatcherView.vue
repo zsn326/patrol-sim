@@ -41,7 +41,7 @@
           :blocked-cells="blockedCells"
           :path="displayPath"
           :waypoints="displayWaypoints"
-          :robot="displayRobot"
+          :robot="displayedRobot"
           :tool="editorTool"
           :scene-version="sceneVersion"
           @paint-cells="handlePaintCells"
@@ -72,7 +72,7 @@
         <dl class="state-grid">
           <div>
             <dt>当前坐标</dt>
-            <dd>({{ Math.round(displayRobot.x) }}, {{ Math.round(displayRobot.y) }})</dd>
+            <dd>({{ Math.round(displayedRobot.x) }}, {{ Math.round(displayedRobot.y) }})</dd>
           </div>
           <div>
             <dt>当前朝向</dt>
@@ -81,7 +81,7 @@
           <div>
             <dt>运行状态</dt>
             <dd>
-              <span class="status" :class="displayRobot.status">
+              <span class="status" :class="displayedRobot.status">
                 {{ currentTask ? taskStatusLabel : robotStatusLabel }}
               </span>
             </dd>
