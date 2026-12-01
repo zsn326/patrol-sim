@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import Settings
@@ -48,6 +50,30 @@ class PlatformFoundationTests(unittest.TestCase):
 
             self.assertEqual(settings.database_path, path)
             self.assertEqual(settings.app_version, "2.0.0-phase3")
+
+    def test_single_container_mode_serves_frontend_and_keeps_api_available(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            static_dir = root / "static"
+            assets_dir = static_dir / "assets"
+            assets_dir.mkdir(parents=True)
+            (static_dir / "index.html").write_text(
+                "<!doctype html><div id=\"app\"></div>",
+                encoding="utf-8",
+            )
+            (assets_dir / "app.js").write_text("console.log('patrol')", encoding="utf-8")
+            database = Database(root / "test.db")
+            settings = Settings(
+                database_path=root / "test.db",
+                static_dir=static_dir,
+            )
+            client = TestClient(create_app(settings=settings, database=database))
+
+            self.assertIn("id=\"app\"", client.get("/").text)
+            self.assertEqual(client.get("/manager").text, client.get("/").text)
+            self.assertIn("patrol", client.get("/assets/app.js").text)
+            self.assertEqual(client.get("/health").json()["status"], "ok")
+            self.assertEqual(client.get("/missing").text, client.get("/").text)
 
     def test_database_initializes_v2_tables(self):
         with tempfile.TemporaryDirectory() as directory:

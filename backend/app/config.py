@@ -22,6 +22,7 @@ class Settings:
     app_version: str = "2.0.0-phase3"
     allowed_origins: tuple[str, ...] = ("*",)
     database_path: Path = field(default_factory=_default_database_path)
+    static_dir: Path | None = None
     deepseek_api_key: str | None = None
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
@@ -38,6 +39,11 @@ class Settings:
         return cls(
             allowed_origins=origins or ("*",),
             database_path=_default_database_path(),
+            static_dir=(
+                Path(os.environ["PATROL_STATIC_DIR"]).expanduser()
+                if os.getenv("PATROL_STATIC_DIR")
+                else None
+            ),
             deepseek_api_key=os.getenv("DEEPSEEK_API_KEY") or None,
             deepseek_base_url=os.getenv(
                 "DEEPSEEK_BASE_URL", "https://api.deepseek.com"

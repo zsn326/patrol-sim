@@ -1,5 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import router as v1_router
 from app.api.v2 import router as v2_router
@@ -67,8 +69,17 @@ def create_app(
     app.include_router(v1_router)
     app.include_router(v2_router)
 
-    @app.get("/", response_model=ServiceInfo)
-    def root() -> ServiceInfo:
+    static_dir = settings.static_dir
+    static_index = static_dir / "index.html" if static_dir else None
+    if static_index and static_index.is_file():
+        assets_dir = static_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/", response_model=None)
+    def root() -> ServiceInfo | FileResponse:
+        if static_index and static_index.is_file():
+            return FileResponse(static_index)
         return ServiceInfo(
             name=settings.app_name,
             version=settings.app_version,
@@ -84,6 +95,19 @@ def create_app(
             database="ok",
             version=settings.app_version,
         )
+
+    if static_index and static_index.is_file():
+
+        @app.get("/{frontend_path:path}", include_in_schema=False)
+        def serve_frontend(frontend_path: str) -> FileResponse:
+            if frontend_path.startswith(("api/", "docs", "openapi.json")):
+                raise HTTPException(status_code=404, detail="Not found")
+
+            candidate = (static_dir / frontend_path).resolve()
+            static_root = static_dir.resolve()
+            if candidate.is_file() and static_root in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(static_index)
 
     return app
 

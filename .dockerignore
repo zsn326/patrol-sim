@@ -1,0 +1,12 @@
+.git
+.github
+.agents
+.DS_Store
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/venv
+**/dist
+backend/.env
+backend/data
+docs
